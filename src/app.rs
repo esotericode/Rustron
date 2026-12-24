@@ -130,6 +130,7 @@ pub enum Effect {
     Launch(String, Command),
     Job(Task, Option<String>),
     Scan,
+    Desktop,
     Quit,
 }
 pub struct Password {
@@ -223,6 +224,8 @@ pub struct App {
     pub root: PathBuf,
     pub demo: bool,
     pub appliance: bool,
+    /// The file that asks the TV session for the desktop. None without one.
+    pub desktop: Option<PathBuf>,
     pub state: State,
     pub state_path: PathBuf,
     pub shelves: Vec<Shelf>,
@@ -329,6 +332,7 @@ impl App {
             root,
             demo,
             appliance,
+            desktop: None,
             state,
             state_path,
             shelves,

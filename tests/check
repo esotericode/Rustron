@@ -6,5 +6,6 @@ cargo fmt --check
 cargo build --release --locked
 target=${CARGO_TARGET_DIR:-target}
 cargo clippy --release --all-targets --locked -- -D warnings
+tests/session
 cargo test --release --locked
 tests/program "$target/release/rustron-next"

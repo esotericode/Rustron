@@ -1,6 +1,6 @@
 # packaging/build stages a source archive beside this recipe.
 pkgname=rustron-next
-pkgver=0.1.3
+pkgver=0.1.4
 pkgrel=1
 pkgdesc='GPU-drawn, controller-first game library for a TV'
 arch=(x86_64)
@@ -9,7 +9,8 @@ makedepends=(rust pkgconf)
 optdepends=('vulkan-radeon: AMD graphics'
             'noto-fonts-cjk: Japanese, Chinese and Korean titles' 'xterm: terminal in Settings'
             'networkmanager: Wi-Fi' 'bluez-utils: Bluetooth' 'libpulse: outputs' 'wireplumber: volume'
-            'retroarch: libretro games' 'dolphin-emu: GameCube and Wii' 'pcsx2: PlayStation 2')
+            'retroarch: libretro games' 'dolphin-emu: GameCube and Wii' 'pcsx2: PlayStation 2'
+            'plasma-desktop: the desktop in Settings')
 options=('!debug' '!lto' '!buildflags')
 source=("rustron-next-$pkgver.tar.gz")
 sha256sums=('LOCAL_SOURCE_SHA')
@@ -23,5 +24,5 @@ package() {
   # Applies only to the TV account named player.
   install -Dm644 packaging/50-rustron-next.rules "$pkgdir/usr/share/polkit-1/rules.d/50-rustron-next.rules"
   install -dm755 "$pkgdir/usr/share/rustron-next"
-  cp -r profiles "$pkgdir/usr/share/rustron-next/"
+  cp -r profiles packaging/plasma "$pkgdir/usr/share/rustron-next/"
 }

@@ -112,6 +112,9 @@ fn main() -> Result<()> {
     }
     let profiles = Profiles::load(&profiles)?;
     let mut app = App::new(profiles, std::path::absolute(root)?, state, demo, appliance && !demo)?;
+    if app.appliance {
+        app.desktop = env::var_os("RUSTRON_DESKTOP").map(PathBuf::from);
+    }
     match capture {
         None => {
             let script = keys.split(',').filter(|k| !k.is_empty()).map(key);

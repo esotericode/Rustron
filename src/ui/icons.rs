@@ -46,6 +46,10 @@ pub fn draw(c: &mut Canvas, id: Row, x: f64, y: f64, ink: Ink) {
             c.line(&[(-11., -7.5), (-3.5, 0.), (-11., 7.5)], THICK, ink);
             c.line(&[(1., 8.), (12., 8.)], THICK, ink);
         }
+        Row::Desktop => {
+            c.frame(-12.5, -10.5, 25., 21., 3.5, THICK, ink);
+            c.line(&[(-12., -4.), (12., -4.)], THICK, ink);
+        }
         Row::About => {
             c.ring(0., 0., 11.5, THICK, ink);
             c.line(&[(0., -0.5), (0., 5.5)], THICK, ink);

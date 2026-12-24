@@ -221,6 +221,17 @@ fn open_terminal_from_empty_library() {
     assert!(matches!(a.page, Page::Power));
 }
 #[test]
+fn the_desktop_is_offered_only_where_there_is_one() {
+    let mut a = settings();
+    assert!(a.menu().rows.iter().all(|e| e.id != Row::Desktop));
+    a.desktop = Some("wish".into());
+    assert!(matches!(choose(&mut a, "Desktop"), Effect::Desktop));
+    // It sits next to the terminal, and Power is still in reach.
+    assert_eq!(a.menu().rows[a.row - 1].label, "Terminal");
+    choose(&mut a, "Power");
+    assert!(matches!(a.page, Page::Power));
+}
+#[test]
 fn saved_network_connects_and_forgetting_asks_first() {
     let mut a = settings();
     choose(&mut a, "Wi-Fi");

@@ -40,6 +40,7 @@ pub enum Row {
     Looks,
     Emulators,
     Terminal,
+    Desktop,
     About,
     Power,
     Rescan,
@@ -253,20 +254,22 @@ impl App {
                     0 => String::new(),
                     n => format!("{n} connected"),
                 };
-                (
-                    "Settings",
-                    vec![
-                        row(Row::Wifi, Link, "Wi-Fi", wifi),
-                        row(Row::Bluetooth, Link, "Bluetooth", &bluetooth),
-                        row(Row::Pads, Link, "Controllers", &pads),
-                        row(Row::Display, Link, "Display & audio", &self.volume_text()),
-                        row(Row::Looks, Link, "Appearance", ""),
-                        row(Row::Emulators, Link, "Emulators", ""),
-                        row(Row::Terminal, Action, "Terminal", ""),
-                        row(Row::About, Link, "About", ""),
-                        row(Row::Power, Link, "Power", ""),
-                    ],
-                )
+                let mut rows = vec![
+                    row(Row::Wifi, Link, "Wi-Fi", wifi),
+                    row(Row::Bluetooth, Link, "Bluetooth", &bluetooth),
+                    row(Row::Pads, Link, "Controllers", &pads),
+                    row(Row::Display, Link, "Display & audio", &self.volume_text()),
+                    row(Row::Looks, Link, "Appearance", ""),
+                    row(Row::Emulators, Link, "Emulators", ""),
+                    row(Row::Terminal, Action, "Terminal", ""),
+                    row(Row::About, Link, "About", ""),
+                    row(Row::Power, Link, "Power", ""),
+                ];
+                if self.desktop.is_some() {
+                    let after = rows.iter().position(|e| e.id == Row::Terminal).map_or(0, |i| i + 1);
+                    rows.insert(after, row(Row::Desktop, Action, "Desktop", ""));
+                }
+                ("Settings", rows)
             }
             Page::Wifi => {
                 let busy = self.searching[Topic::Wifi as usize];
@@ -499,7 +502,7 @@ impl App {
         match (e.id, e.kind) {
             (Row::Volume, _) if self.sound.as_ref().is_some_and(|s| s.muted) => "Unmute",
             (Row::Volume, _) => "Mute",
-            (Row::Terminal | Row::Emulator(_), _) | (_, Kind::Page) => "Open",
+            (Row::Terminal | Row::Desktop | Row::Emulator(_), _) | (_, Kind::Page) => "Open",
             (_, Kind::Choice | Kind::Colors | Kind::Switch(_)) => "Change",
             (_, Kind::Info) => "",
             _ => "Select",
@@ -610,6 +613,7 @@ impl App {
                 self.later(Task::About(self.root.clone()));
             }
             Row::Terminal => return Effect::Launch("Terminal".into(), self.terminal()),
+            Row::Desktop => return Effect::Desktop,
             Row::Rescan => self.look_for(Task::Wifi(Look::Scan)),
             Row::Network(i) => {
                 let Some(net) = self.wifi.as_ref().and_then(|v| v.get(i)).cloned() else {

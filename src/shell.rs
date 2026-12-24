@@ -322,6 +322,14 @@ impl Shell {
             match self.app.handle(key) {
                 Effect::None => {}
                 Effect::Quit => return Ok(false),
+                Effect::Desktop => {
+                    // The session looks for this file once the menu is gone.
+                    let Some(file) = &self.app.desktop else { continue };
+                    match std::fs::write(file, "") {
+                        Ok(()) => return Ok(false),
+                        Err(e) => self.app.notify(format!("The desktop cannot start\n{e}")),
+                    }
+                }
                 Effect::Scan => {
                     self.asked = true;
                     self.app.say("Looking for games…");

@@ -29,6 +29,11 @@ grep -q 'recent = \[.*Metroid' "$tmp/state/state.toml" || fail "it is not in Rec
 emulator bad
 run --frames 400 --keys accept 2>"$tmp/out"
 grep -q "Failed to load" "$tmp/state/last-launch.log" || fail "the log is missing"
+desktop() { RUSTRON_DESKTOP="$tmp/wish" XDG_CONFIG_HOME="$tmp/config" run --appliance --frames 600 --keys "$1" 2>"$tmp/out"; }
+desktop menu,up,up,up
+[ ! -e "$tmp/wish" ] || fail "the desktop was asked for by accident"
+desktop menu,up,up,up,accept
+[ -e "$tmp/wish" ] || fail "Desktop does not reach the session"
 run --demo --frames 900 --keys menu,down,accept,back,back,view,back,right,right,left,favorite,next 2>"$tmp/out"
 grep -q "First frame" "$tmp/out" || fail "nothing was drawn"
 echo "The program works: $(grep 'First frame' "$tmp/out")"

@@ -51,4 +51,6 @@ Building needs `rust`, `pkgconf` and `sdl3`. Running needs a Vulkan driver and `
 
 Install the package and let `/etc/greetd/config.toml` start `/usr/bin/rustron-session`. The package also lets the TV account manage Wi-Fi. There is no second menu: if Rustron Next crashes, the TV shows a text login. `sudo journalctl -b -t tv-session` says why, and `sudo tv-restart` starts the menu again.
 
+**Desktop.** With `plasma-desktop` installed, Settings has a Desktop entry. The menu and Gamescope end, and KDE Plasma gets the whole screen as the same account. Logging out brings the menu back. Only this entry does that: `rustron-session` looks for a file that the menu leaves behind. The lock screen is off, because the account has no password to unlock it with. Messages are in `sudo journalctl -b -t tv-desktop`.
+
 The clock appears once the console knows its time zone, for example after `sudo timedatectl set-timezone America/New_York`.

@@ -1,7 +1,38 @@
 #!/usr/bin/bash
 # The TV session: one Gamescope that shows the menu and every game at 1080p and
 # 60 Hz. When the menu ends, for any reason, greetd shows its text login.
-set -eu
-export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=TVConsole
-exec /usr/bin/systemd-cat -t tv-session /usr/bin/gamescope --backend drm -W 1920 -H 1080 -r 60 -S fit -- \
-    env SDL_VIDEO_DRIVER=x11 QT_QPA_PLATFORM=xcb /usr/bin/rustron-next --appliance --roms /games/roms
+# Only Desktop in Settings differs: the menu leaves a file and ends, Plasma gets
+# the whole screen, and the menu comes back after the user logs out of it.
+set -u
+export XDG_SESSION_TYPE=wayland
+wish=$XDG_RUNTIME_DIR/rustron-desktop
+if [[ -x /usr/bin/startplasma-wayland ]]; then export RUSTRON_DESKTOP=$wish; fi
+child=
+# Plasma runs as services of the user. Some outlive a logout, and all of them a
+# restart from outside. Leave the machine to the games.
+leave_desktop() {
+    /usr/bin/systemctl --user stop graphical-session.target graphical-session-pre.target \
+        plasma-workspace.target plasma-core.target plasma-kwin_wayland.service \
+        xdg-desktop-portal.service xdg-document-portal.service xdg-permission-store.service \
+        at-spi-dbus-bus.service 'dbus-*org.a11y*' 'dbus-*org.kde*'
+    /usr/bin/systemctl --user unset-environment DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_CONFIG_DIRS \
+        KDE_FULL_SESSION KDE_SESSION_UID KDE_SESSION_VERSION KDE_APPLICATIONS_AS_SCOPE
+}
+# greetd ends the session through this script. Pass it on.
+trap 'kill "$child" 2>/dev/null; wait "$child"; [[ ! -e $wish ]] || leave_desktop; exit 143' TERM HUP INT
+run() {
+    /usr/bin/systemd-cat -t "$@" <&0 &
+    child=$!
+    wait "$child"
+}
+while rm -f "$wish"; do
+    XDG_CURRENT_DESKTOP=TVConsole run tv-session /usr/bin/gamescope --backend drm -W 1920 -H 1080 -r 60 -S fit -- \
+        env SDL_VIDEO_DRIVER=x11 QT_QPA_PLATFORM=xcb /usr/bin/rustron-next --appliance --roms /games/roms
+    status=$?
+    [[ -e $wish ]] || exit "$status"
+    # The account has no password. The settings in plasma/ turn off the lock
+    # screen, and let anyone past it if something shows it anyway.
+    XDG_CURRENT_DESKTOP=KDE XDG_CONFIG_DIRS=/usr/share/rustron-next/plasma:/etc/xdg \
+        run tv-desktop /usr/bin/startplasma-wayland
+    leave_desktop
+done

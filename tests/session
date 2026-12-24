@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# What the TV session does when the menu crashes, asks for the desktop or is stopped.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
+export XDG_RUNTIME_DIR=$tmp T=$tmp
+fail() { echo "FAILED: $1"; cat "$tmp/log"; exit 1; }
+# Stand-ins for Gamescope with the menu, Plasma and systemd-cat.
+printf '#!/bin/bash\nshift 2; exec "$@"\n' >"$tmp/systemd-cat"
+cat >"$tmp/gamescope" <<'X'
+#!/bin/bash
+echo "menu $XDG_CURRENT_DESKTOP" >>"$T/log"
+case $(sed -n "$(grep -c ^menu "$T/log")p" "$T/plan") in
+    desktop) touch "$RUSTRON_DESKTOP" ;;
+    crash) kill -SEGV $$ ;;
+    stay) trap 'echo "menu stopped" >>"$T/log"; exit' TERM; sleep 20 & wait ;;
+esac
+X
+printf '#!/bin/bash\necho "plasma $XDG_CURRENT_DESKTOP" >>"$T/log"\n[ ! -e "$T/hold" ] || exec sleep 20\nexit 1\n' >"$tmp/startplasma-wayland"
+printf '#!/bin/bash\n[ "$2" != stop ] || echo "helpers stopped" >>"$T/log"\n' >"$tmp/systemctl"
+chmod +x "$tmp/"{systemd-cat,systemctl,gamescope,startplasma-wayland}
+sed -E "s#/usr/bin/(systemd-cat|systemctl|gamescope|startplasma-wayland)#$tmp/\1#g" packaging/rustron-session >"$tmp/session"
+[ "$(grep -c "/usr/bin/" "$tmp/session")" = 2 ] || fail "the test would start real programs"
+play() { printf '%s\n' "$@" >"$tmp/plan"; : >"$tmp/log"; }
+log() { paste -sd, "$tmp/log"; }
+
+play crash
+if bash "$tmp/session" 2>/dev/null; then fail "a crash looks like success"; fi
+[ "$(log)" = "menu TVConsole" ] || fail "something started after a crash"
+play desktop desktop quit
+bash "$tmp/session" || fail "leaving the menu is not an error"
+[ "$(log)" = "menu TVConsole,plasma KDE,helpers stopped,menu TVConsole,plasma KDE,helpers stopped,menu TVConsole" ] || fail "wrong order"
+play stay
+bash "$tmp/session" & id=$!
+for _ in $(seq 50); do [ -s "$tmp/log" ] && break; sleep 0.05; done
+sleep 0.2; kill "$id"; wait "$id" || true
+[ "$(log)" = "menu TVConsole,menu stopped" ] || fail "the menu outlives its session"
+touch "$tmp/hold"
+play desktop
+bash "$tmp/session" & id=$!
+for _ in $(seq 50); do grep -q plasma "$tmp/log" && break; sleep 0.05; done
+sleep 0.2; kill "$id"; wait "$id" || true
+[ "$(log)" = "menu TVConsole,plasma KDE,helpers stopped" ] || fail "the desktop outlives its session"
+echo "The session works."
