@@ -1,6 +1,6 @@
 # Rustron Next
 
-The menu of the TV emulator box, written new for the graphics chip. It replaces the launcher of [TV Console](../tv-console) and works with the same games, emulators and preferences.
+The menu of the TV emulator box, written new for the graphics chip. It replaces the older TV Console launcher and works with the same games, emulators and preferences.
 
 ```sh
 cargo run --release -- --demo                    # sample games, changes nothing
