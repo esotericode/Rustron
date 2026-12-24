@@ -1,10 +1,7 @@
 #!/usr/bin/bash
 # The TV session: one Gamescope that shows the menu and every game at 1080p and
-# 60 Hz. If Rustron Next cannot start, the older TV Console takes its place.
+# 60 Hz. When the menu ends, for any reason, greetd shows its text login.
 set -eu
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=TVConsole
 exec /usr/bin/systemd-cat -t tv-session /usr/bin/gamescope --backend drm -W 1920 -H 1080 -r 60 -S fit -- \
-    env SDL_VIDEO_DRIVER=x11 QT_QPA_PLATFORM=xcb /usr/bin/bash -c '
-        /usr/bin/rustron-next --appliance --roms /games/roms && exit
-        echo "Rustron Next ended with an error. Starting TV Console." >&2
-        exec /usr/bin/tv-console --appliance --roms /games/roms'
+    env SDL_VIDEO_DRIVER=x11 QT_QPA_PLATFORM=xcb /usr/bin/rustron-next --appliance --roms /games/roms

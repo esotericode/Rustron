@@ -49,6 +49,6 @@ Building needs `rust`, `pkgconf` and `sdl3`. Running needs a Vulkan driver and `
 
 ## On the TV
 
-Install the package next to TV Console and let `/etc/greetd/config.toml` start `/usr/bin/rustron-session` instead of `/usr/local/bin/console-session`. If Rustron Next cannot start, the session opens TV Console. Changing the line back is all it takes to return.
+Install the package and let `/etc/greetd/config.toml` start `/usr/bin/rustron-session`. The package also lets the TV account manage Wi-Fi. There is no second menu: if Rustron Next crashes, the TV shows a text login. `sudo journalctl -b -t tv-session` says why, and `sudo tv-restart` starts the menu again.
 
 The clock appears once the console knows its time zone, for example after `sudo timedatectl set-timezone America/New_York`.

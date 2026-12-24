@@ -1,0 +1,8 @@
+// The TV signs in as "player". Let that local session manage system-wide Wi-Fi,
+// so a network joined from the menu stays up when the session ends.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.settings.modify.system" &&
+        subject.user == "player" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
