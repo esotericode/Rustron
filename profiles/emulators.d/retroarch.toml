@@ -1,0 +1,4 @@
+id = "retroarch"
+name = "RetroArch"
+program = "retroarch"
+setup_args = ["--menu"]

@@ -1,0 +1,7 @@
+id = "gbc"
+name = "Game Boy Color"
+folder = "gbc"
+also = ["gba/Game Boy Color"]
+extensions = ["gbc", "gb", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/mgba_libretro.so", "--verbose", "{rom}"]

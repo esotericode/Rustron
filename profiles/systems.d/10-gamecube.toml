@@ -1,0 +1,6 @@
+id = "gamecube"
+name = "GameCube"
+folder = "gamecube"
+extensions = ["iso", "rvz", "gcm", "gcz", "ciso", "wbfs"]
+emulator = "dolphin"
+play_args = ["-b", "-e", "{rom}"]

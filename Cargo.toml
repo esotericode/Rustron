@@ -1,0 +1,24 @@
+[package]
+name = "rustron-next"
+version = "0.1.2"
+edition = "2024"
+rust-version = "1.92"
+description = "GPU-drawn, controller-first game library for the TV"
+
+[dependencies]
+anyhow = "1"
+sdl3 = { version = "0.23", features = ["use-pkg-config"] }
+rustybuzz = "0.20"
+fontdb = "0.23"
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+walkdir = "2"
+libc = "0.2"
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 4
+panic = "abort"

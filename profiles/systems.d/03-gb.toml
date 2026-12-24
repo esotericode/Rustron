@@ -1,0 +1,7 @@
+id = "gb"
+name = "Game Boy"
+folder = "gb"
+also = ["gba/Game Boy"]
+extensions = ["gb", "gbc", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/mgba_libretro.so", "--verbose", "{rom}"]

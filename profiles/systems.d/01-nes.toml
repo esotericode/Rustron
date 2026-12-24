@@ -1,0 +1,6 @@
+id = "nes"
+name = "Nintendo"
+folder = "nes"
+extensions = ["nes", "unif", "unf", "fds", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/nestopia_libretro.so", "--verbose", "{rom}"]

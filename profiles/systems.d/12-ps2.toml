@@ -1,0 +1,6 @@
+id = "ps2"
+name = "PlayStation 2"
+folder = "ps2"
+extensions = ["iso", "chd", "cso", "gz", "bin"]
+emulator = "pcsx2"
+play_args = ["-fullscreen", "-batch", "--", "{rom}"]

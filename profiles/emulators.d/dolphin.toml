@@ -1,0 +1,4 @@
+id = "dolphin"
+name = "Dolphin"
+program = "dolphin-emu"
+setup_args = []

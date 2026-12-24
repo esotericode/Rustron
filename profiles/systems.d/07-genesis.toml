@@ -1,0 +1,6 @@
+id = "genesis"
+name = "Genesis"
+folder = "genesis"
+extensions = ["md", "gen", "smd", "sms", "gg", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/genesis_plus_gx_libretro.so", "--verbose", "{rom}"]

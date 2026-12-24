@@ -1,0 +1,5 @@
+id = "pcsx2"
+name = "PCSX2"
+program = "pcsx2-qt"
+alternatives = ["pcsx2", "PCSX2"]
+setup_args = []

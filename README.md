@@ -1,0 +1,54 @@
+# Rustron Next
+
+The menu of the TV emulator box, written new for the graphics chip. It replaces the launcher of [TV Console](../tv-console) and works with the same games, emulators and preferences.
+
+```sh
+cargo run --release -- --demo                    # sample games, changes nothing
+cargo run --release -- --roms ~/roms             # your own
+tests/check                                      # all checks
+packaging/build                                  # an Arch package in dist/
+```
+
+Building needs `rust`, `pkgconf` and `sdl3`. Running needs a Vulkan driver and `adwaita-fonts`. After a change in `shaders/`, run `shaders/build` (needs `shaderc`).
+
+## Buttons
+
+| Pad | Keyboard | |
+| --- | --- | --- |
+| D-pad or stick | Arrows | Browse. Hold to glide, a light push of the stick glides slowly |
+| A | Enter | Play |
+| Y | Y | Favorite |
+| View | / or F | Search all systems |
+| Menu | M | Settings |
+| LB, RB | PgUp, PgDn | Previous or next letter |
+| Right stick | S | A random game |
+| X | R | Look for new games |
+| LB + RB + View + Menu | | Hold to leave a game |
+
+## How it works
+
+| File | |
+| --- | --- |
+| `app.rs`, `settings.rs`, `search.rs`, `keyboard.rs` | What the menu shows and how it reacts. No drawing, no devices |
+| `ui/` | What it looks like. Sizes, colors and shared parts are in `ui/mod.rs` |
+| `canvas.rs`, `text.rs`, `gpu.rs`, `shaders/` | Shapes and letters, and how the graphics chip draws them |
+| `motion.rs` | Springs, and even frame times |
+| `shell.rs` | The window and the main loop |
+| `input.rs`, `game.rs`, `work.rs`, `sound.rs` | Pads and keys, the running emulator, background work, menu sounds |
+| `library.rs`, `host.rs` | Games and preferences, and the system tools. From TV Console |
+
+**Drawing.** A frame is a list of a few hundred shapes and one or two draw calls. Letters are not pictures: the shader gets the curves of the font at a light and a bold weight, and draws any size, position and weight between. So moving text is as sharp as text at rest.
+
+**Time.** While something moves, the loop waits for the screen, reads the newest input, moves everything and draws. Movement goes by the refreshes of the screen, not by the measured time, which always jitters a little. At rest nothing is drawn and the loop sleeps.
+
+**Games.** Before the menu hides for a game, it gives back all its pictures and gets new ones on return. Gamescope keeps the pictures of a hidden window, and version 0.1.0 froze after two games because of that. `tests/gamescope` checks it on the TV, off screen: copy it there and run `sudo -u player -H ./gamescope /usr/bin/rustron-next test 55`.
+
+**Files.** Preferences are in `~/.local/state/rustron-next/state.toml`. The first start copies favorites and preferences from TV Console, whose own file stays as it is. `library.index` next to it holds the last scan, so the games are there at once. A scan at every start corrects it. Nothing watches the folders.
+
+`Settings → Appearance → Frame meter` shows how evenly frames arrive on the TV. `--capture FILE --keys menu,down` draws any screen into a picture. `cargo test --release draw_speed -- --ignored --nocapture` measures drawing.
+
+## On the TV
+
+Install the package next to TV Console and let `/etc/greetd/config.toml` start `/usr/bin/rustron-session` instead of `/usr/local/bin/console-session`. If Rustron Next cannot start, the session opens TV Console. Changing the line back is all it takes to return.
+
+The clock appears once the console knows its time zone, for example after `sudo timedatectl set-timezone America/New_York`.

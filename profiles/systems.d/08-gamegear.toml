@@ -1,0 +1,7 @@
+id = "gamegear"
+name = "Game Gear"
+folder = "gamegear"
+also = ["genesis/Game Gear"]
+extensions = ["gg", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/genesis_plus_gx_libretro.so", "--verbose", "{rom}"]

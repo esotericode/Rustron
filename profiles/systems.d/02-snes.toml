@@ -1,0 +1,6 @@
+id = "snes"
+name = "Super Nintendo"
+folder = "snes"
+extensions = ["smc", "sfc", "fig", "swc", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/snes9x_libretro.so", "--verbose", "{rom}"]

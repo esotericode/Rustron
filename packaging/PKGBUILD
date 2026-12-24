@@ -1,0 +1,25 @@
+# packaging/build stages a source archive beside this recipe.
+pkgname=rustron-next
+pkgver=0.1.2
+pkgrel=1
+pkgdesc='GPU-drawn, controller-first game library for a TV'
+arch=(x86_64)
+depends=(glibc libgcc sdl3 vulkan-icd-loader adwaita-fonts)
+makedepends=(rust pkgconf)
+optdepends=('vulkan-radeon: AMD graphics' 'tv-console: fallback menu and Wi-Fi permission for the TV account'
+            'noto-fonts-cjk: Japanese, Chinese and Korean titles' 'xterm: terminal in Settings'
+            'networkmanager: Wi-Fi' 'bluez-utils: Bluetooth' 'libpulse: outputs' 'wireplumber: volume'
+            'retroarch: libretro games' 'dolphin-emu: GameCube and Wii' 'pcsx2: PlayStation 2')
+options=('!debug' '!lto' '!buildflags')
+source=("rustron-next-$pkgver.tar.gz")
+sha256sums=('LOCAL_SOURCE_SHA')
+build() {
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+package() {
+  install -Dm755 target/release/rustron-next "$pkgdir/usr/bin/rustron-next"
+  install -Dm755 packaging/rustron-session "$pkgdir/usr/bin/rustron-session"
+  install -dm755 "$pkgdir/usr/share/rustron-next"
+  cp -r profiles "$pkgdir/usr/share/rustron-next/"
+}

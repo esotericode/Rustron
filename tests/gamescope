@@ -1,0 +1,19 @@
+#!/bin/bash
+# Usage: gamescope BINARY LABEL SECONDS. Starts and ends a stand-in game again and again, off screen.
+set -u
+bin=$1 label=$2 secs=$3
+t=$(mktemp -d /tmp/rustron-cycle.XXXXXX); mkdir -p $t/roms/nes $t/run; chmod 700 $t/run
+cp -r /usr/share/rustron-next/profiles $t/profiles
+touch "$t/roms/nes/Contra (USA).nes" "$t/roms/nes/Metroid (USA).nes"
+printf '#!/bin/bash\necho start >>%s/count\nexec xterm -fullscreen -e sleep 1.%s\n' $t '$((RANDOM%8+2))' >$t/emu; chmod +x $t/emu
+printf 'id = "retroarch"\nname = "RetroArch"\nprogram = "%s"\nsetup_args = []\n' $t/emu >$t/profiles/emulators.d/retroarch.toml
+sed -i 's|"-L", "[^"]*", ||' $t/profiles/systems.d/01-nes.toml
+keys=$(printf 'accept,%.0s' $(seq 200))
+export XDG_RUNTIME_DIR=$t/run SDL_AUDIO_DRIVER=dummy XDG_STATE_HOME=$t/state
+timeout -k 3 $secs gamescope --backend headless -W 1920 -H 1080 -r 60 -- env SDL_VIDEO_DRIVER=x11 $bin --fullscreen --profiles $t/profiles --roms $t/roms --state $t/state.toml --frames 100000 --keys "${keys%,}" >$t/log 2>&1 &
+job=$!; last=0; still=0; stuck=no
+for ((i=0;i<secs-2;i++)); do sleep 1; n=$(wc -l <$t/count 2>/dev/null || echo 0); if [ "$n" = "$last" ]; then still=$((still+1)); else still=0; fi; last=$n; [ $still -ge 9 ] && { stuck="yes, after $n games"; break; }; done
+echo "$label: games started $last, stuck: $stuck, hidden $(grep -c 'menu is hidden' $t/log), restarts $(grep -c 'First frame' $t/log)"
+p=$(pgrep -f -- "--state $t/state.toml" | tail -1); for q in $(pgrep -f -- "--state $t/state.toml"); do [ "$(cat /proc/$q/comm)" = rustron-next ] || [ "$(cat /proc/$q/comm)" = rustron-new ] && echo "  waits in: $(cat /proc/$q/wchan)"; done
+grep -iE "error|panick|stuck|no answer" $t/log | grep -v "Gamescope WSI" | sort | uniq -c | head -5
+kill $job 2>/dev/null; wait $job 2>/dev/null; rm -rf $t

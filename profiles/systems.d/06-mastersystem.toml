@@ -1,0 +1,7 @@
+id = "mastersystem"
+name = "Master System"
+folder = "mastersystem"
+also = ["genesis/Master System"]
+extensions = ["sms", "zip"]
+emulator = "retroarch"
+play_args = ["-f", "-L", "/usr/lib/libretro/genesis_plus_gx_libretro.so", "--verbose", "{rom}"]

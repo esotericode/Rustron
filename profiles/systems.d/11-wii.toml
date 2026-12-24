@@ -1,0 +1,6 @@
+id = "wii"
+name = "Wii"
+folder = "wii"
+extensions = ["iso", "rvz", "wbfs", "wad"]
+emulator = "dolphin"
+play_args = ["-b", "-e", "{rom}"]

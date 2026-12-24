@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Runs the real program without a screen: start, launch, return, crash, restart.
+# Usage: tests/program PATH_TO_RUSTRON_NEXT
+set -euo pipefail
+bin=$(realpath "$1")
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
+export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy
+cp -r profiles "$tmp/profiles"
+mkdir -p "$tmp/roms/nes" "$tmp/state"
+touch "$tmp/roms/nes/"{"Contra (USA)","Metroid (USA)","Tetris (USA)"}.nes
+printf '#!/bin/sh\necho "$@" >>"%s/played"\nsleep 1.2\n' "$tmp" >"$tmp/good"
+printf '#!/bin/sh\necho "[ERROR] Failed to load content" >&2\nexit 1\n' >"$tmp/bad"
+chmod +x "$tmp/good" "$tmp/bad"
+emulator() {
+    printf 'id = "retroarch"\nname = "RetroArch"\nprogram = "%s"\nsetup_args = []\n' "$tmp/$1" >"$tmp/profiles/emulators.d/retroarch.toml"
+}
+sed -i 's|"-L", "[^"]*", ||' "$tmp/profiles/systems.d/01-nes.toml"
+run() { timeout 40 "$bin" --profiles "$tmp/profiles" --roms "$tmp/roms" --state "$tmp/state/state.toml" "$@"; }
+fail() { echo "FAILED: $1"; cat "$tmp/out" || true; exit 1; }
+
+emulator good
+run --frames 60 2>"$tmp/out"
+grep -q "Metroid" "$tmp/state/library.index" || fail "the library is not saved"
+run --frames 900 --keys down,accept,menu,back 2>"$tmp/out"
+grep -q "Metroid (USA).nes" "$tmp/played" || fail "the game did not start"
+grep -q 'seconds = 1' "$tmp/state/state.toml" || fail "play time is not counted"
+grep -q 'recent = \[.*Metroid' "$tmp/state/state.toml" || fail "it is not in Recently played"
+emulator bad
+run --frames 400 --keys accept 2>"$tmp/out"
+grep -q "Failed to load" "$tmp/state/last-launch.log" || fail "the log is missing"
+run --demo --frames 900 --keys menu,down,accept,back,back,view,back,right,right,left,favorite,next 2>"$tmp/out"
+grep -q "First frame" "$tmp/out" || fail "nothing was drawn"
+echo "The program works: $(grep 'First frame' "$tmp/out")"
