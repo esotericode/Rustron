@@ -5,7 +5,6 @@ use crate::{
     library::Labels,
     sound::Blip,
 };
-use std::process::Command;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
@@ -261,7 +260,7 @@ impl App {
                     row(Row::Display, Link, "Display & audio", &self.volume_text()),
                     row(Row::Looks, Link, "Appearance", ""),
                     row(Row::Emulators, Link, "Emulators", ""),
-                    row(Row::Terminal, Action, "Terminal", ""),
+                    row(Row::Terminal, Action, "Terminal", &self.job().unwrap_or_default()),
                     row(Row::About, Link, "About", ""),
                     row(Row::Power, Link, "Power", ""),
                 ];
@@ -457,7 +456,12 @@ impl App {
             Page::Ask(ask) => {
                 let (title, action) = match ask {
                     Ask::Power(i) => {
-                        note = "This applies to the whole console.".into();
+                        note = match self.job() {
+                            Some(job) if POWER[*i].1 != "suspend" => {
+                                format!("{job} is still running in the terminal and would be cut off.")
+                            }
+                            _ => "This applies to the whole console.".into(),
+                        };
                         (POWER[*i].0, POWER[*i].0)
                     }
                     Ask::Forget(net) => {
@@ -514,34 +518,6 @@ impl App {
             Labels::Nintendo => "L + R + Minus + Plus",
             _ => "LB + RB + View + Menu",
         }
-    }
-    fn terminal(&self) -> Command {
-        let mut cmd = Command::new("xterm");
-        cmd.args([
-            "-title",
-            "Rustron Terminal",
-            "-fa",
-            "DejaVu Sans Mono",
-            "-fs",
-            "16",
-            "-bg",
-            "#0e1014",
-            "-fg",
-            "#eef1f6",
-            "-cr",
-            "#84efd1",
-            "-b",
-            "16",
-            "-xrm",
-            "XTerm*allowWindowOps: false",
-        ]);
-        if self.appliance {
-            cmd.arg("-fullscreen");
-            if std::path::Path::new("/usr/local/bin/tv-shell").is_file() {
-                cmd.args(["-e", "/usr/local/bin/tv-shell"]);
-            }
-        }
-        cmd
     }
     pub(crate) fn menu_key(&mut self, key: Key) -> Effect {
         if key == Key::Back {
@@ -612,8 +588,15 @@ impl App {
                 self.open(Page::About);
                 self.later(Task::About(self.root.clone()));
             }
-            Row::Terminal => return Effect::Launch("Terminal".into(), self.terminal()),
-            Row::Desktop => return Effect::Desktop,
+            Row::Terminal if self.demo => self.notify("The terminal is disabled in demo mode."),
+            Row::Terminal => self.open_terminal(),
+            Row::Desktop => match self.job() {
+                None => return Effect::Desktop,
+                Some(job) => self.notify(format!(
+                    "{job} is still running in the terminal\n\
+                     The desktop needs the whole screen and would end it. Let it finish first, or stop it there."
+                )),
+            },
             Row::Rescan => self.look_for(Task::Wifi(Look::Scan)),
             Row::Network(i) => {
                 let Some(net) = self.wifi.as_ref().and_then(|v| v.get(i)).cloned() else {

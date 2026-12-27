@@ -1,0 +1,25 @@
+#!/bin/bash
+# Usage: window BINARY SECONDS. Programs from the terminal open windows of their
+# own in front of the menu, again and again, off screen. Run it on the TV.
+set -u
+bin=$1 secs=$2
+t=$(mktemp -d /tmp/rustron-window.XXXXXX); mkdir -p $t/roms/nes $t/run; chmod 700 $t/run
+touch "$t/roms/nes/Contra (USA).nes"
+# The shell in the terminal. It prints a lot while its window is in front.
+cat >$t/shell <<X
+#!/bin/bash
+while sleep 0.4; do
+    xterm -fullscreen -e sleep 1.\$((RANDOM%8)) & job=\$!
+    while kill -0 \$job 2>/dev/null; do seq 1 300; sleep 0.02; done
+    echo window >>$t/count
+done
+X
+chmod +x $t/shell
+export XDG_RUNTIME_DIR=$t/run SDL_AUDIO_DRIVER=dummy XDG_STATE_HOME=$t/state SHELL=$t/shell
+profiles=/usr/share/rustron-next/profiles
+timeout -k 3 $secs gamescope --backend headless -W 1920 -H 1080 -r 60 -- env SDL_VIDEO_DRIVER=x11 $bin --fullscreen --profiles $profiles --roms $t/roms --state $t/state.toml --frames 100000 --keys menu,up,up,up,accept >$t/log 2>&1 &
+job=$!; last=0; still=0; stuck=no
+for ((i=0;i<secs-2;i++)); do sleep 1; n=$(wc -l <$t/count 2>/dev/null || echo 0); if [ "$n" = "$last" ]; then still=$((still+1)); else still=0; fi; last=$n; [ $still -ge 9 ] && { stuck="yes, after $n windows"; break; }; done
+echo "windows opened $last, stuck: $stuck, menu waited $(grep -c 'The menu waits' $t/log), came back $(grep -c 'The menu is back' $t/log), started $(grep -c 'First frame' $t/log)"
+grep -iE "error|panick" $t/log | grep -v "Gamescope WSI" | sort | uniq -c | head -5
+kill $job 2>/dev/null; wait $job 2>/dev/null; rm -rf -- "$t"

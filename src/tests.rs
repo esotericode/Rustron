@@ -3,8 +3,10 @@ use crate::{
     canvas::Canvas,
     gpu::Gpu,
     host::{Device, Network, Output, Response as Answer, Sound, Task, Topic},
+    input::Input,
     library::{self, Profiles, State},
     settings::Row,
+    terminal::Terminal,
     ui,
 };
 use anyhow::anyhow;
@@ -207,18 +209,60 @@ fn open_terminal_from_empty_library() {
     }
     assert_eq!(a.menu().rows[a.row].label, "Terminal");
     assert!(matches!(a.handle(Key::Right), Effect::None));
-    let Effect::Launch(name, cmd) = a.handle(Key::Accept) else {
-        panic!()
-    };
-    assert_eq!(name, "Terminal");
-    assert_eq!(cmd.get_program(), "xterm");
-    assert!(cmd.get_args().any(|arg| arg == "-fullscreen"));
+    assert!(matches!(a.handle(Key::Accept), Effect::None));
+    assert!(a.in_terminal().is_some());
+    // The buttons for leaving a game work here too.
+    a.handle(Key::Leave);
+    assert!(a.in_terminal().is_none());
     assert!(matches!(a.page, Page::Main));
     assert_eq!(a.menu().rows[a.row].label, "Terminal");
     a.handle(Key::Down);
     a.handle(Key::Down);
     a.handle(Key::Accept);
     assert!(matches!(a.page, Page::Power));
+}
+/// Wait for a program in the terminal while the menu goes on.
+fn wait(a: &mut App, what: &str, done: impl Fn(&App) -> bool) {
+    let start = Instant::now();
+    while !done(a) {
+        assert!(start.elapsed() < Duration::from_secs(10), "waited in vain: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+        a.update(1. / 60.);
+    }
+}
+#[test]
+fn the_terminal_goes_on_while_it_is_closed() {
+    let mut a = settings();
+    a.pads.push(app::Pad {
+        name: "Pad".into(),
+        battery: None,
+    });
+    a.desktop = Some("wish".into());
+    choose(&mut a, "Terminal");
+    assert!(a.in_terminal().unwrap().keys, "a pad needs the keyboard on screen");
+    // Not every shell reads what is typed before it is ready.
+    a.terminal = Terminal::open(Some(Path::new("/bin/sh")), true).ok();
+    a.type_text("exec sleep 60\r");
+    wait(&mut a, "sleep runs", |a| a.job().as_deref() == Some("sleep"));
+    a.handle(Key::Back);
+    settle(&mut a);
+    assert!(a.pane.is_none() && a.terminal.is_some());
+    // Settings shows it, and the desktop does not end it by surprise.
+    pick(&mut a, "Terminal");
+    assert_eq!(a.menu().rows[a.row].value, "sleep");
+    assert!(matches!(choose(&mut a, "Desktop"), Effect::None));
+    assert!(note(&a).unwrap().starts_with("sleep is still running"));
+    a.handle(Key::Accept);
+    choose(&mut a, "Power");
+    choose(&mut a, "Shut down");
+    assert!(a.menu().note.starts_with("sleep is still running"));
+    a.back_to(Page::Main);
+    choose(&mut a, "Terminal");
+    a.in_terminal().unwrap().signal(libc::SIGTERM);
+    // With the shell, its screen goes away.
+    wait(&mut a, "the shell ends", |a| a.terminal.is_none());
+    assert!(!a.pane_open && a.drawer);
+    assert!(matches!(choose(&mut a, "Desktop"), Effect::Desktop));
 }
 #[test]
 fn the_desktop_is_offered_only_where_there_is_one() {
@@ -886,6 +930,113 @@ fn the_chip_draws_what_was_asked_for() {
     let shot = gpu.capture(&c, veil).unwrap();
     let at = |x: usize, y: usize| shot[(y * 640 + x) * 3];
     assert!((120..135).contains(&at(100, 75)) && (10..120).contains(&at(49, 75)));
+}
+/// SDL wants one thread for itself, so tests/check runs this one alone.
+#[test]
+#[ignore]
+fn a_pad_drives_the_terminal() {
+    use sdl3::{gamepad::Button, sys::joystick::*};
+    sdl3::hint::set("SDL_VIDEO_DRIVER", "offscreen");
+    sdl3::hint::set("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+    let sdl = sdl3::init().unwrap();
+    let mut input = Input::new(sdl.gamepad().unwrap());
+    let mut events = sdl.event_pump().unwrap();
+    // SAFETY: SDL copies the description, and the pad stays open until the end.
+    let pad = unsafe {
+        let mut desc: SDL_VirtualJoystickDesc = std::mem::zeroed();
+        desc.version = size_of::<SDL_VirtualJoystickDesc>() as u32;
+        desc.r#type = SDL_JOYSTICK_TYPE_GAMEPAD.0 as u16;
+        (desc.naxes, desc.nbuttons) = (6, 15);
+        (desc.axis_mask, desc.button_mask) = (0x3f, 0x7fff);
+        SDL_OpenJoystick(SDL_AttachVirtualJoystick(&desc))
+    };
+    assert!(!pad.is_null());
+    let axis = |axis, value| unsafe { assert!(SDL_SetJoystickVirtualAxis(pad, axis, value)) };
+    let button = |b: Button, down| unsafe { assert!(SDL_SetJoystickVirtualButton(pad, b as i32, down)) };
+    // Triggers that nobody touches.
+    for trigger in [4, 5] {
+        axis(trigger, i16::MIN);
+    }
+    let mut a = settings();
+    a.terminal = Terminal::open(Some(Path::new("/bin/sh")), true).ok();
+    let mut run = |a: &mut App, ms: u64| {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(ms) {
+            input.refresh(a, false).unwrap();
+            for event in events.poll_iter() {
+                input.event(event, a, &Default::default(), (1., 1.));
+            }
+            input.repeat(Instant::now(), a);
+            for key in std::mem::take(&mut input.keys) {
+                a.handle(key);
+            }
+            a.update(1. / 60.);
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    };
+    // The line the cursor is in.
+    let line = |a: &App| {
+        let screen = a.terminal.as_ref().unwrap().screen.lock();
+        let cells = &screen.grid()[screen.grid().cursor.point.line];
+        let text: String = cells.into_iter().map(|c| c.c).collect();
+        text.trim_end().to_owned()
+    };
+    run(&mut a, 200);
+    assert_eq!(a.pads.len(), 1);
+    choose(&mut a, "Terminal");
+    let empty = line(&a);
+    let press = |a: &mut App, run: &mut dyn FnMut(&mut App, u64), b, ms| {
+        button(b, true);
+        run(a, ms);
+        button(b, false);
+        run(a, 60);
+    };
+    // One letter, although the button is held.
+    press(&mut a, &mut run, Button::South, 600);
+    assert_eq!(line(&a), format!("{empty} g"));
+    // Holding X deletes on and on.
+    a.type_text("abcdef");
+    press(&mut a, &mut run, Button::West, 1300);
+    assert_eq!(line(&a), empty);
+    // Shift is on after one press, however long, and off after the letter.
+    press(&mut a, &mut run, Button::LeftShoulder, 600);
+    assert!(a.terminal.as_ref().unwrap().mods.shift);
+    press(&mut a, &mut run, Button::DPadRight, 40);
+    press(&mut a, &mut run, Button::South, 40);
+    assert_eq!(line(&a), format!("{empty} H"));
+    press(&mut a, &mut run, Button::West, 40);
+    // Menu runs the command, and the right stick brings it back.
+    a.type_text("seq 1 60");
+    press(&mut a, &mut run, Button::Start, 200);
+    axis(3, -32000);
+    run(&mut a, 60);
+    axis(3, 0);
+    run(&mut a, 100);
+    assert_eq!(line(&a), format!("{empty} seq 1 60"));
+    // The left trigger looks at older lines.
+    axis(4, i16::MAX);
+    run(&mut a, 700);
+    axis(4, i16::MIN);
+    run(&mut a, 60);
+    let older = |a: &App| a.terminal.as_ref().unwrap().screen.lock().grid().display_offset();
+    assert!(older(&a) > 9, "{}", older(&a));
+    // The exit buttons leave, and do not run what is typed.
+    let four = [Button::LeftShoulder, Button::RightShoulder, Button::Back, Button::Start];
+    for b in four {
+        button(b, true);
+        run(&mut a, 30);
+    }
+    assert!(!a.pane_open && a.drawer);
+    for b in four {
+        button(b, false);
+    }
+    run(&mut a, 60);
+    assert!(line(&a).ends_with("seq 1 60"), "{}", line(&a));
+    // So does B.
+    choose(&mut a, "Terminal");
+    press(&mut a, &mut run, Button::East, 40);
+    assert!(!a.pane_open && a.drawer);
+    unsafe { SDL_CloseJoystick(pad) };
 }
 /// Timing depends on the machine, so run this by hand:
 /// cargo test --release draw_speed -- --ignored --nocapture

@@ -22,19 +22,23 @@ pub enum Answer {
         answer: Result<host::Response>,
     },
 }
+/// End the sleep of the main loop.
+pub fn wake() {
+    // SAFETY: SDL allows this call from every thread and copies the event.
+    // Zeros are valid for all kinds of events.
+    unsafe {
+        let mut event: sdl3::sys::events::SDL_Event = std::mem::zeroed();
+        event.r#type = sdl3::sys::events::SDL_EVENT_USER.0;
+        sdl3::sys::events::SDL_PushEvent(&mut event);
+    }
+}
 /// Sends an answer and ends the sleep of the main loop.
 #[derive(Clone)]
 struct Reply(Sender<Answer>);
 impl Reply {
     fn send(&self, answer: Answer) {
         let _ = self.0.send(answer);
-        // SAFETY: SDL allows this call from every thread and copies the event.
-        // Zeros are valid for all kinds of events.
-        unsafe {
-            let mut event: sdl3::sys::events::SDL_Event = std::mem::zeroed();
-            event.r#type = sdl3::sys::events::SDL_EVENT_USER.0;
-            sdl3::sys::events::SDL_PushEvent(&mut event);
-        }
+        wake();
     }
     fn quiet(&self, topic: Topic, stamp: u64, peek: bool, last: bool, answer: Result<host::Response>) {
         self.send(Answer::Background {

@@ -27,6 +27,23 @@ pub struct Glyph {
     pub x: [f32; 2],
     pub y: f32,
 }
+/// One letter for a cell of the terminal, at size 1.
+#[derive(Clone, Copy, Debug)]
+pub struct Letter {
+    pub data: u32,
+    pub bounds: [f32; 4],
+    pub width: f32,
+    /// It comes from the font of the terminal, so it fits a cell.
+    pub own: bool,
+}
+/// The space a letter of the terminal takes at size 1: its width, and how far
+/// the font reaches above and below the line.
+#[derive(Clone, Copy, Debug)]
+pub struct Cell {
+    pub width: f32,
+    pub above: f32,
+    pub below: f32,
+}
 /// A shaped line of text at size 1.
 pub struct Run {
     pub glyphs: Vec<Glyph>,
@@ -52,6 +69,9 @@ pub struct Fonts {
     fonts: Vec<Font>,
     runs: [HashMap<String, Rc<Run>>; 2],
     cuts: HashMap<(String, u32), Rc<str>>,
+    /// The font of the terminal: regular, bold, italic and both. Read when needed.
+    cells: Vec<Font>,
+    letters: HashMap<(char, u8), Option<Letter>>,
     /// Every font of the system, opened when a letter is missing from the first.
     others: Option<fontdb::Database>,
     missing: HashSet<char>,
@@ -79,6 +99,8 @@ impl Fonts {
             fonts: vec![],
             runs: Default::default(),
             cuts: HashMap::new(),
+            cells: vec![],
+            letters: HashMap::new(),
             others: None,
             missing: HashSet::new(),
             outlines: Outlines::default(),
@@ -137,6 +159,64 @@ impl Fonts {
             return self.fonts.len() - 1;
         }
         0
+    }
+    /// The measures of a cell. The first call reads the font.
+    pub fn cell(&mut self) -> Cell {
+        const STYLES: [&str; 4] = ["Regular", "Bold", "Italic", "BoldItalic"];
+        if self.cells.is_empty() {
+            let read =
+                |style: &&str| std::fs::read(format!("/usr/share/fonts/Adwaita/AdwaitaMono-{style}.ttf")).ok();
+            let files: Option<Vec<_>> = STYLES.iter().map(read).collect();
+            let fonts = files.into_iter().flatten();
+            self.cells = fonts.filter_map(|f| open(Box::leak(f.into_boxed_slice()), 0)).collect();
+        }
+        let Some(font) = self.cells.first() else {
+            // Letters of the menu font, each in the middle of its cell.
+            return Cell {
+                width: 0.6,
+                above: 0.95,
+                below: 0.25,
+            };
+        };
+        let face = &font.faces[0];
+        let em = face.units_per_em() as f32;
+        let zero = face.glyph_index('0').and_then(|id| face.glyph_hor_advance(id));
+        Cell {
+            width: zero.map_or(0.6, |w| w as f32 / em),
+            above: face.ascender() as f32 / em,
+            below: -face.descender() as f32 / em,
+        }
+    }
+    /// A letter for one cell. `style` is 1 for bold, 2 for italic and 3 for both.
+    pub fn letter(&mut self, c: char, style: u8) -> Option<Letter> {
+        if let Some(known) = self.letters.get(&(c, style)) {
+            return *known;
+        }
+        let at = style as usize;
+        let own = self.cells.get(at).is_some_and(|f| f.faces[0].glyph_index(c).is_some());
+        let other = if own { 0 } else { self.font_for(c) };
+        let font = if own {
+            &mut self.cells[at]
+        } else {
+            &mut self.fonts[other]
+        };
+        let face = &font.faces[0];
+        let em = face.units_per_em() as f32;
+        let made = face.glyph_index(c).and_then(|id| {
+            let width = face.glyph_hor_advance(id).unwrap_or(0) as f32 / em;
+            let (data, bounds) = *font
+                .known
+                .entry(id.0)
+                .or_insert_with(|| self.outlines.add(&font.faces, id, em));
+            data.map(|data| Letter {
+                data,
+                bounds,
+                width,
+                own,
+            })
+        });
+        self.letters.insert((c, style), made);
+        made
     }
     /// Shape a line once and remember it. `even` gives all digits one width.
     pub fn run(&mut self, s: &str, even: bool) -> Rc<Run> {
@@ -361,6 +441,19 @@ mod tests {
         let mut f = Fonts::new().unwrap();
         assert_eq!(f.run("111", true).width, f.run("888", true).width);
         assert_ne!(f.run("111", false).width, f.run("888", false).width);
+    }
+    #[test]
+    fn letters_of_the_terminal_share_one_width() {
+        let mut f = Fonts::new().unwrap();
+        let cell = f.cell();
+        for style in 0..4 {
+            for c in "iW0{─█".chars() {
+                let letter = f.letter(c, style).unwrap();
+                assert!(letter.own && letter.width == cell.width, "{c} {letter:?} {cell:?}");
+            }
+        }
+        assert!(f.letter(' ', 0).is_none());
+        assert_ne!(f.letter('a', 0).unwrap().data, f.letter('a', 1).unwrap().data);
     }
     #[test]
     fn long_text_keeps_its_ending() {

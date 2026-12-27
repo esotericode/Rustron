@@ -11,6 +11,7 @@ mod search;
 mod settings;
 mod shell;
 mod sound;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -35,7 +36,8 @@ PgUp PgDn / LB RB   Jump to the previous or next letter
 Y / North           Favorite
 S / Right stick     A random game
 R / West            Look for new games
-LB+RB+View+Menu     Hold to leave a game and return here
+LB+RB+View+Menu     Hold to leave a game or the terminal and return here
+Shift+Esc           Leave the terminal
 Mouse               Click to select, wheel to browse, right-click to go back
 F11 / F10           Toggle fullscreen / quit a desktop session
 --demo uses sample names only and disables external actions.
@@ -69,6 +71,9 @@ fn key(name: &str) -> Result<Key> {
         "favorite" => Key::Fav,
         "view" => Key::View,
         "next" => Key::NextLetter,
+        "previous" => Key::PrevLetter,
+        "older" => Key::ScrollUp,
+        "leave" => Key::Leave,
         _ => bail!("Unknown key {name}"),
     })
 }
@@ -137,6 +142,8 @@ fn draw_file(app: &mut App, file: &Path, keys: &str, (w, h): (u32, u32)) -> Resu
             Some(("type", text)) => app.type_text(text),
             // Stop in the middle of a movement, in milliseconds.
             Some(("wait", ms)) => app.update(ms.parse::<f64>()? / 1000.),
+            // Give a program in the terminal time to answer.
+            Some(("sleep", ms)) => std::thread::sleep(std::time::Duration::from_millis(ms.parse()?)),
             Some(("pad", name)) => app.pads.push(app::Pad {
                 name: name.into(),
                 battery: Some((80, false)),

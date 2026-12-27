@@ -8,4 +8,5 @@ target=${CARGO_TARGET_DIR:-target}
 cargo clippy --release --all-targets --locked -- -D warnings
 tests/session
 cargo test --release --locked
+cargo test --release --locked a_pad_drives -- --ignored
 tests/program "$target/release/rustron-next"

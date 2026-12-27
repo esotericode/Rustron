@@ -355,6 +355,41 @@ impl Canvas {
         }
         wide
     }
+    /// A box with its edges on whole pixels, so that neighbors meet without a gap.
+    pub fn tile(&mut self, x: f64, y: f64, w: f64, h: f64, ink: Ink) {
+        let ((l, t), (r, b)) = (self.px(x, y), self.px(x + w, y + h));
+        let [l, t, r, b] = [l, t, r, b].map(f64::round);
+        self.put(0, [l, t, r - l, b - t], ink, ink, [0.; 4], [0.; 4], 0);
+    }
+    /// One letter in a cell of the terminal. `style` as for `Fonts::letter`.
+    pub fn letter(&mut self, c: char, style: u8, [x, y, w, h]: [f64; 4], ink: Ink) {
+        let cell = self.fonts.cell();
+        let Some(letter) = self.fonts.letter(c, style) else {
+            return;
+        };
+        let [left, low, right, high] = letter.bounds.map(|v| v as f64);
+        let (above, below) = (cell.above as f64, cell.below as f64);
+        let mut size = w / if letter.own { cell.width } else { letter.width } as f64;
+        let (mut from, mut base, mut tall) = (x, y + h * above / (above + below), h / (above + below));
+        if !letter.own {
+            // From another font: as large as the rest if there is room.
+            size = size.min(tall);
+            from = x + (w - letter.width as f64 * size) / 2.;
+            tall = size;
+        } else if !('\u{2500}'..='\u{259f}').contains(&c) {
+            // Lines and blocks fill the whole cell. Letters keep their shape.
+            base = y + (h + (above - below) * size) / 2.;
+            tall = size;
+        }
+        let area = self.area(
+            from + left * size,
+            base - high * tall,
+            (right - left).max(1e-3) * size,
+            (high - low).max(1e-3) * tall,
+        );
+        let b = [0., size * self.here.zoom, 0., 0.];
+        self.put(1, area, ink, ink, [left, low, right, high], b, letter.data);
+    }
     /// Draw text over several lines from the height `y`. Returns the height used.
     pub fn paragraph(&mut self, s: &str, x: f64, y: f64, t: Type, ink: Ink, most: usize) -> f64 {
         let step = t.size * 1.42;

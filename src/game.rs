@@ -13,8 +13,8 @@ use std::{
 pub struct Running {
     child: Child,
     pub name: String,
-    /// Where its messages went. None for the terminal, which may end as it likes.
-    log: Option<PathBuf>,
+    /// Where its messages went.
+    log: PathBuf,
     /// The game that is played. None for a tool or an emulator on its own.
     pub game: Option<PathBuf>,
     /// Another window is in front of the menu.
@@ -22,8 +22,7 @@ pub struct Running {
     /// The menu window is gone.
     pub hidden: bool,
     since: Instant,
-    held: Option<Instant>,
-    asked: Option<Instant>,
+    exit: Exit,
 }
 impl Running {
     pub fn start(a: &mut App, name: &str, mut command: Command) -> Result<Self> {
@@ -32,9 +31,7 @@ impl Running {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
         }
-        // Opening a shell to diagnose an emulator must preserve the emulator log.
-        let shell = command.get_program() == "xterm";
-        let path = parent.join(if shell { "terminal.log" } else { "last-launch.log" });
+        let path = parent.join("last-launch.log");
         let mut log = fs::File::create(&path)?;
         let program = command.get_program().to_string_lossy().to_string();
         writeln!(log, "Launching {name} with {program}")?;
@@ -45,9 +42,9 @@ impl Running {
             .stderr(log)
             .spawn()
             .with_context(|| format!("Cannot open {program}"))?;
-        Ok(Self::new(child, name.into(), (!shell).then_some(path)))
+        Ok(Self::new(child, name.into(), path))
     }
-    fn new(child: Child, name: String, log: Option<PathBuf>) -> Self {
+    fn new(child: Child, name: String, log: PathBuf) -> Self {
         Self {
             child,
             name,
@@ -56,8 +53,7 @@ impl Running {
             covered: false,
             hidden: false,
             since: Instant::now(),
-            held: None,
-            asked: None,
+            exit: Exit::default(),
         }
     }
     /// True once it is over. Tells the app what happened.
@@ -66,11 +62,8 @@ impl Running {
             return Ok(false);
         };
         let time = self.since.elapsed();
-        if !exit.success()
-            && self.asked.is_none()
-            && let Some(log) = &self.log
-        {
-            a.crashed(&self.name, time, log);
+        if !exit.success() && self.exit.asked.is_none() {
+            a.crashed(&self.name, time, &self.log);
         }
         a.returned(self.game.take().map(|game| (game, time)));
         Ok(true)
@@ -82,7 +75,7 @@ impl Running {
     }
     /// End the emulator when the exit buttons have been held long enough.
     pub fn watch_exit(&mut self, pressed: bool, now: Instant) {
-        if let Some(signal) = self.exit_signal(pressed, now) {
+        if let Some(signal) = self.exit.signal(pressed, now) {
             eprintln!("Exit buttons held. Sending signal {signal}.");
             // SAFETY: the child leads its own process group and has not been reaped.
             unsafe {
@@ -90,9 +83,17 @@ impl Running {
             }
         }
     }
+}
+/// How long the exit buttons are held, and what that means to a program.
+#[derive(Default)]
+pub struct Exit {
+    held: Option<Instant>,
+    asked: Option<Instant>,
+}
+impl Exit {
     /// Ask politely once so that saves are written. Force it only if the
-    /// emulator is still there much later and the buttons are held again.
-    fn exit_signal(&mut self, pressed: bool, now: Instant) -> Option<i32> {
+    /// program is still there much later and the buttons are held again.
+    pub fn signal(&mut self, pressed: bool, now: Instant) -> Option<i32> {
         if !pressed {
             self.held = None;
             return None;
@@ -116,11 +117,9 @@ mod tests {
     use super::*;
     #[test]
     fn exit_asks_first_and_forces_only_much_later() {
-        let mut child = Command::new("sleep").arg("5").spawn().unwrap();
-        let id = child.id();
-        let mut game = Running::new(Command::new("true").spawn().unwrap(), "Test".into(), None);
+        let mut exit = Exit::default();
         let start = Instant::now();
-        let mut at = |ms: u64, pressed| game.exit_signal(pressed, start + Duration::from_millis(ms));
+        let mut at = |ms: u64, pressed| exit.signal(pressed, start + Duration::from_millis(ms));
         assert_eq!(at(0, true), None);
         assert_eq!(at(500, true), None);
         assert_eq!(at(800, true), Some(libc::SIGTERM));
@@ -130,9 +129,5 @@ mod tests {
         assert_eq!(at(20_100, false), None);
         assert_eq!(at(20_200, true), None);
         assert_eq!(at(21_000, true), Some(libc::SIGKILL));
-        assert!(id > 0);
-        child.kill().unwrap();
-        child.wait().unwrap();
-        game.child.wait().unwrap();
     }
 }

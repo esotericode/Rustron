@@ -7,6 +7,7 @@ use crate::{
     motion::{RATE, Spring},
     search::Search,
     sound::Blip,
+    terminal::Terminal,
 };
 use anyhow::Result;
 use std::{
@@ -34,13 +35,24 @@ pub enum Key {
     PrevLetter,
     NextLetter,
     Surprise,
+    /// Only in the terminal: the triggers, the right stick, and the exit buttons.
+    ScrollUp,
+    ScrollDown,
+    CursorUp,
+    CursorDown,
+    CursorLeft,
+    CursorRight,
+    Leave,
 }
 impl Key {
     pub fn direction(self) -> bool {
         matches!(self, Self::Up | Self::Down | Self::Left | Self::Right)
     }
     pub fn repeats(self) -> bool {
-        self.direction() || matches!(self, Self::PrevLetter | Self::NextLetter | Self::Delete)
+        use Key::*;
+        self.direction()
+            || matches!(self, PrevLetter | NextLetter | Delete | ScrollUp | ScrollDown)
+            || matches!(self, CursorUp | CursorDown | CursorLeft | CursorRight)
     }
 }
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -150,11 +162,6 @@ impl Password {
             visible: false,
         };
         p.fill();
-        p.board = Keyboard {
-            row: 0,
-            col: 0,
-            ..p.board
-        };
         p
     }
     fn fill(&mut self) {
@@ -183,6 +190,7 @@ impl Password {
 pub enum Pane {
     Search(Search),
     Password(Password),
+    Terminal,
 }
 pub struct Dialog {
     pub text: String,
@@ -242,6 +250,8 @@ pub struct App {
     next_note: Option<String>,
     pub pane: Option<Pane>,
     pub pane_open: bool,
+    /// A shell. It goes on while its screen is closed.
+    pub terminal: Option<Terminal>,
     pub pads: Vec<Pad>,
     /// The labels printed on the pad that was used last.
     pub style: Labels,
@@ -346,6 +356,7 @@ impl App {
             next_note: None,
             pane: None,
             pane_open: false,
+            terminal: None,
             pads: vec![],
             style: Labels::Xbox,
             about: demo.then(demo_about),
@@ -414,9 +425,32 @@ impl App {
         match &mut self.pane {
             Some(Pane::Search(s)) => s.add(text),
             Some(Pane::Password(p)) => p.append(text),
+            Some(Pane::Terminal) => self.terminal.iter_mut().for_each(|t| t.write(text)),
             None => {}
         }
         self.dirty = true;
+    }
+    /// The terminal that is on screen and takes every key.
+    pub fn in_terminal(&mut self) -> Option<&mut Terminal> {
+        let here = self.typing() && matches!(self.pane, Some(Pane::Terminal));
+        self.terminal.as_mut().filter(|_| here)
+    }
+    /// Open the terminal, or return to the one that is still running.
+    pub(crate) fn open_terminal(&mut self) {
+        if self.terminal.as_ref().is_none_or(Terminal::over) {
+            // The TV has a shell of its own that explains itself.
+            let own = Path::new("/usr/local/bin/tv-shell");
+            let program = (self.appliance && own.is_file()).then_some(own);
+            match Terminal::open(program, !self.pads.is_empty()) {
+                Ok(terminal) => self.terminal = Some(terminal),
+                Err(e) => return self.notify(format!("The terminal cannot start\n{e}")),
+            }
+        }
+        self.open_pane(Pane::Terminal);
+    }
+    /// The program that runs in the terminal, on screen or not.
+    pub fn job(&self) -> Option<String> {
+        self.terminal.as_ref()?.job()
     }
     pub fn blip(&mut self, blip: Blip) {
         if !self.state.silent {
@@ -435,6 +469,13 @@ impl App {
     /// Move everything by `dt` seconds.
     pub fn update(&mut self, dt: f64) {
         let calm = self.state.reduce_motion;
+        if self.terminal.as_ref().is_some_and(Terminal::over) {
+            match self.pane {
+                Some(Pane::Terminal) if self.pane_open => self.close_pane(),
+                Some(Pane::Terminal) => {}
+                _ => self.terminal = None,
+            }
+        }
         let on = |b| if b { 1. } else { 0. };
         let now = Instant::now();
         let (row, top) = (self.row as f64, self.first_row() as f64);
@@ -487,6 +528,7 @@ impl App {
         match &mut self.pane {
             Some(Pane::Search(s)) => moved |= s.update(dt, calm),
             Some(Pane::Password(p)) => moved |= p.board.update(dt, calm),
+            Some(Pane::Terminal) => moved |= self.terminal.as_mut().is_some_and(|t| t.update(dt, calm)),
             None => {}
         }
         if self.can_glide() && self.glide != 0. {
@@ -934,7 +976,7 @@ impl App {
             }
             Key::Right => {
                 if !pass.board.go(key) {
-                    pass.board.col = 0;
+                    pass.board.pick(pass.board.row, 0);
                 }
             }
             Key::Delete | Key::Refresh => {
@@ -973,9 +1015,9 @@ impl App {
         let list = any && (s.in_list || typed);
         let before = (s.pos, s.in_list, s.board.row, s.board.col, s.text.len());
         match key {
-            Key::View | Key::Menu => return self.leave_search(),
+            Key::View | Key::Menu => return self.leave_pane(),
             Key::Back if s.in_list && !typed => s.in_list = false,
-            Key::Back => return self.leave_search(),
+            Key::Back => return self.leave_pane(),
             Key::Submit if any => return self.choose(true),
             Key::Accept if list => return self.choose(true),
             // Show it in its list, for its favorite and the games around it.
@@ -992,7 +1034,7 @@ impl App {
                     if any {
                         s.in_list = true;
                     } else {
-                        s.board.col = 0;
+                        s.board.pick(s.board.row, 0);
                     }
                 }
             }
@@ -1012,7 +1054,14 @@ impl App {
         }
         Effect::None
     }
-    fn leave_search(&mut self) -> Effect {
+    fn terminal_key(&mut self, key: Key) -> Effect {
+        if self.terminal.as_mut().is_some_and(|t| t.press(key)) {
+            self.blip(Blip::Tick);
+            return Effect::None;
+        }
+        self.leave_pane()
+    }
+    fn leave_pane(&mut self) -> Effect {
         self.close_pane();
         self.blip(Blip::Back);
         Effect::None
@@ -1072,6 +1121,7 @@ impl App {
                         &mut s.board
                     }
                     Some(Pane::Password(p)) => &mut p.board,
+                    Some(Pane::Terminal) => &mut self.terminal.as_mut()?.board,
                     None => return None,
                 };
                 board.pick(row, col).then_some(Key::Accept)
@@ -1137,6 +1187,7 @@ impl App {
         if self.pane_open {
             return match self.pane {
                 Some(Pane::Search(_)) => self.search_key(k),
+                Some(Pane::Terminal) => self.terminal_key(k),
                 _ => self.password_key(k),
             };
         }

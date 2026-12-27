@@ -7,14 +7,14 @@ use crate::{
 };
 
 /// The keyboard on screen. `active` is off while a list next to it is in use.
-fn keyboard(a: &App, c: &mut Canvas, board: &Keyboard, area: [f64; 4], active: bool) {
+pub fn keyboard(a: &App, c: &mut Canvas, board: &Keyboard, area: [f64; 4], active: bool) {
     let [x, y, w, h] = area;
     let step = h / board.rows.len() as f64;
     const GAP: f64 = 6.;
     for (i, row) in board.rows.iter().enumerate() {
-        let wide = w / row.len() as f64;
         for j in 0..row.len() {
-            let (l, t) = (x + j as f64 * wide, y + i as f64 * step);
+            let (from, to) = board.span(i, j);
+            let (l, t, wide) = (x + from * w, y + i as f64 * step, (to - from) * w);
             c.rect(
                 l + GAP / 2.,
                 t + GAP / 2.,
@@ -39,11 +39,12 @@ fn keyboard(a: &App, c: &mut Canvas, board: &Keyboard, area: [f64; 4], active: b
         );
     }
     for (i, row) in board.rows.iter().enumerate() {
-        let wide = w / row.len() as f64;
         for (j, key) in row.iter().enumerate() {
+            let (from, to) = board.span(i, j);
+            let wide = (to - from) * w;
             let on = active && (i, j) == (board.row, board.col);
             let t = Type::new(if key.chars().count() > 1 { 19. } else { 23. }, 0.5);
-            let (cx, cy) = (x + (j as f64 + 0.5) * wide, y + (i as f64 + 0.5) * step);
+            let (cx, cy) = (x + from * w + wide / 2., y + (i as f64 + 0.5) * step);
             c.text(key, cx, cy, t.center().within(wide - 14.), if on { BACK } else { TEXT });
         }
     }

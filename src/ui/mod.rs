@@ -4,6 +4,7 @@ mod icons;
 mod library;
 mod panes;
 mod settings;
+mod terminal;
 use crate::{
     app::{App, Key, Pane, Target},
     canvas::{Canvas, Ink, Type},
@@ -67,6 +68,7 @@ pub fn draw(a: &App, c: &mut Canvas) -> Veil {
         match shown {
             Pane::Search(s) => panes::search(a, s, c),
             Pane::Password(p) => panes::password(a, p, c),
+            Pane::Terminal => a.terminal.iter().for_each(|t| terminal::draw(a, t, c)),
         }
         c.restore();
     }
@@ -117,6 +119,7 @@ fn button(a: &App, c: &mut Canvas, right: f64, y: f64, key: Key, main: bool) -> 
         (Key::Fav, true) if a.pane_open => "Tab",
         (Key::Fav, true) => "Y",
         (Key::Refresh, true) => "R",
+        (Key::Leave, true) => "Shift Esc",
         (Key::Accept, _) if style == Labels::PlayStation => "×",
         (Key::Back, _) if style == Labels::PlayStation => "○",
         (Key::Fav, _) if style == Labels::PlayStation => "△",
@@ -129,6 +132,12 @@ fn button(a: &App, c: &mut Canvas, right: f64, y: f64, key: Key, main: bool) -> 
         (Key::View, _) if style == Labels::Nintendo => "–",
         (Key::View, _) => "View",
         (Key::Menu | Key::Submit, _) if style == Labels::Nintendo => "+",
+        (Key::PrevLetter, _) if style == Labels::PlayStation => "L1",
+        (Key::NextLetter, _) if style == Labels::PlayStation => "R1",
+        (Key::PrevLetter, _) if style == Labels::Nintendo => "L",
+        (Key::NextLetter, _) if style == Labels::Nintendo => "R",
+        (Key::PrevLetter, _) => "LB",
+        (Key::NextLetter, _) => "RB",
         _ => "",
     };
     let t = Type::new(if name.chars().count() > 1 { 15. } else { 18. }, 0.8);

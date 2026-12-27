@@ -25,11 +25,26 @@ Building needs `rust`, `pkgconf` and `sdl3`. Running needs a Vulkan driver and `
 | X | R | Look for new games |
 | LB + RB + View + Menu | | Hold to leave a game |
 
+In the terminal, with the keyboard on screen:
+
+| Pad | |
+| --- | --- |
+| D-pad or stick, A | Choose a key and type it |
+| X, Y, Menu | Delete, Space, Enter |
+| LB, RB | Shift for the next key, Tab to complete a name |
+| Right stick | Arrow keys. Up is the last command |
+| LT, RT | Older and newer lines |
+| View | Hide the keyboard. The pad then steers the program: arrows, A for Enter, B for Esc |
+| B | Close. What runs goes on, and the terminal is as before when it opens again |
+
+A real keyboard types as usual, and Shift + Esc closes the terminal.
+
 ## How it works
 
 | File | |
 | --- | --- |
 | `app.rs`, `settings.rs`, `search.rs`, `keyboard.rs` | What the menu shows and how it reacts. No drawing, no devices |
+| `terminal.rs` | The shell in the menu, and what buttons and keys mean to it |
 | `ui/` | What it looks like. Sizes, colors and shared parts are in `ui/mod.rs` |
 | `canvas.rs`, `text.rs`, `gpu.rs`, `shaders/` | Shapes and letters, and how the graphics chip draws them |
 | `motion.rs` | Springs, and even frame times |
@@ -42,6 +57,8 @@ Building needs `rust`, `pkgconf` and `sdl3`. Running needs a Vulkan driver and `
 **Time.** While something moves, the loop waits for the screen, reads the newest input, moves everything and draws. Movement goes by the refreshes of the screen, not by the measured time, which always jitters a little. At rest nothing is drawn and the loop sleeps.
 
 **Games.** Before the menu hides for a game, it gives back all its pictures and gets new ones on return. Gamescope keeps the pictures of a hidden window, and version 0.1.0 froze after two games because of that. `tests/gamescope` checks it on the TV, off screen: copy it there and run `sudo -u player -H ./gamescope /usr/bin/rustron-next test 55`.
+
+**Terminal.** `alacritty_terminal` runs the shell on a thread of its own and keeps its screen. The menu draws that with the same shapes as everything else, and only when it changed. A program that opens its own window, such as an emulator started by hand, gets the machine and the pads like a game does, and the exit buttons end it. `tests/window` checks that on the TV, off screen, and needs `xterm`: `sudo -u player -H ./window /usr/bin/rustron-next 45`. If `/usr/local/bin/tv-shell` exists, the TV opens it instead of the shell of the account.
 
 **Files.** Preferences are in `~/.local/state/rustron-next/state.toml`. The first start copies favorites and preferences from TV Console, whose own file stays as it is. `library.index` next to it holds the last scan, so the games are there at once. A scan at every start corrects it. Nothing watches the folders.
 

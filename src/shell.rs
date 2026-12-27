@@ -3,7 +3,7 @@
 use crate::{
     app::{App, Effect, Key},
     canvas::Canvas,
-    game::Running,
+    game::{Exit, Running},
     gpu::Gpu,
     host,
     input::Input,
@@ -68,6 +68,10 @@ struct Shell {
     pacer: Pacer,
     meter: Meter,
     game: Option<Running>,
+    /// The window in use is ours.
+    focused: bool,
+    /// A program from the terminal is in front, and its exit buttons.
+    aside: Option<Exit>,
     /// The user asked for the scan that is running.
     asked: bool,
     full: bool,
@@ -99,6 +103,8 @@ pub fn run(app: App, full: bool, frames: Option<u32>, script: Vec<Key>) -> Resul
         sounds: Sounds::new(sdl.audio()?),
         meter: Meter::default(),
         game: None,
+        focused: true,
+        aside: None,
         asked: false,
         minute: -1,
         app,
@@ -119,6 +125,14 @@ pub fn run(app: App, full: bool, frames: Option<u32>, script: Vec<Key>) -> Resul
     let mut drawn = 0;
     let mut script = script.into_iter();
     loop {
+        if shell.step_aside(Instant::now())? {
+            for event in events.poll_iter() {
+                shell.event(event)?;
+            }
+            thread::sleep(Duration::from_millis(60));
+            (moving, wait) = (false, Duration::ZERO);
+            continue;
+        }
         // The screen sets the pace. Input is read after the wait, so that a
         // press is on screen with the very next frame.
         let mut frame = if moving { shell.gpu.acquire()? } else { None };
@@ -218,6 +232,11 @@ impl Shell {
                 ..
             } => return Ok(self.game.is_some()),
             Event::Window { win_event, .. } => {
+                match win_event {
+                    WindowEvent::FocusGained => self.focused = true,
+                    WindowEvent::FocusLost => self.focused = false,
+                    _ => {}
+                }
                 if matches!(
                     win_event,
                     WindowEvent::FocusLost | WindowEvent::Hidden | WindowEvent::Minimized
@@ -236,7 +255,9 @@ impl Shell {
             Event::KeyDown {
                 keycode: Some(Keycode::F10),
                 ..
-            } if !self.app.appliance && self.game.is_none() => return Ok(false),
+            } if !self.app.appliance && self.game.is_none() && self.app.in_terminal().is_none() => {
+                return Ok(false);
+            }
             Event::KeyDown {
                 keycode: Some(Keycode::F11),
                 repeat: false,
@@ -248,7 +269,7 @@ impl Shell {
             }
             _ => {}
         }
-        if self.game.is_none() {
+        if self.game.is_none() && self.aside.is_none() {
             let (w, h) = self.window.size();
             let scale = (
                 self.canvas.size.0 / w.max(1) as f64,
@@ -259,6 +280,33 @@ impl Shell {
             self.input.changed = true;
         }
         Ok(true)
+    }
+    /// A program from the terminal has a window of its own in front of the menu.
+    /// Leave the machine and the pads to it, as for a game.
+    fn step_aside(&mut self, now: Instant) -> Result<bool> {
+        let covered = !self.focused && self.full && self.game.is_none();
+        if let Some(job) = covered.then(|| self.app.job()).flatten() {
+            let exit = self.aside.get_or_insert_with(|| {
+                eprintln!("{job} has a window in front. The menu waits.");
+                self.gpu.leave();
+                self.sounds.rest();
+                Exit::default()
+            });
+            if let Some(signal) = exit.signal(self.input.exit_held(), now)
+                && let Some(terminal) = &self.app.terminal
+            {
+                terminal.signal(signal);
+            }
+            return Ok(true);
+        }
+        if self.aside.take().is_some() {
+            eprintln!("The menu is back.");
+            self.gpu.enter()?;
+            self.input.block(now, Duration::from_millis(350));
+            self.app.touch();
+            self.app.dirty = true;
+        }
+        Ok(false)
     }
     /// Look after the running emulator. Returns whether there is one.
     fn play(&mut self, now: Instant) -> Result<bool> {

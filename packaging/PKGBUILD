@@ -1,13 +1,13 @@
 # packaging/build stages a source archive beside this recipe.
 pkgname=rustron-next
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 pkgdesc='GPU-drawn, controller-first game library for a TV'
 arch=(x86_64)
 depends=(glibc libgcc sdl3 vulkan-icd-loader adwaita-fonts)
 makedepends=(rust pkgconf)
 optdepends=('vulkan-radeon: AMD graphics'
-            'noto-fonts-cjk: Japanese, Chinese and Korean titles' 'xterm: terminal in Settings'
+            'noto-fonts-cjk: Japanese, Chinese and Korean titles'
             'networkmanager: Wi-Fi' 'bluez-utils: Bluetooth' 'libpulse: outputs' 'wireplumber: volume'
             'retroarch: libretro games' 'dolphin-emu: GameCube and Wii' 'pcsx2: PlayStation 2'
             'plasma-desktop: the desktop in Settings')
