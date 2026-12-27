@@ -12,14 +12,17 @@ cat >"$tmp/gamescope" <<'X'
 echo "menu $XDG_CURRENT_DESKTOP" >>"$T/log"
 case $(sed -n "$(grep -c ^menu "$T/log")p" "$T/plan") in
     desktop) touch "$RUSTRON_DESKTOP" ;;
-    crash) kill -SEGV $$ ;;
+    crash) echo high >"$T/drm/card1/device/power_dpm_force_performance_level"; kill -SEGV $$ ;;
     stay) trap 'echo "menu stopped" >>"$T/log"; exit' TERM; sleep 20 & wait ;;
 esac
 X
 printf '#!/bin/bash\necho "plasma $XDG_CURRENT_DESKTOP" >>"$T/log"\n[ ! -e "$T/hold" ] || exec sleep 20\nexit 1\n' >"$tmp/startplasma-wayland"
 printf '#!/bin/bash\n[ "$2" != stop ] || echo "helpers stopped" >>"$T/log"\n' >"$tmp/systemctl"
 chmod +x "$tmp/"{systemd-cat,systemctl,gamescope,startplasma-wayland}
-sed -E "s#/usr/bin/(systemd-cat|systemctl|gamescope|startplasma-wayland)#$tmp/\1#g" packaging/rustron-session >"$tmp/session"
+card=$tmp/drm/card1/device; mkdir -p "$card"; echo auto >"$card/power_dpm_force_performance_level"
+level() { cat "$card/power_dpm_force_performance_level"; }
+boost() { echo high >"$card/power_dpm_force_performance_level"; }
+sed -E "s#/sys/class/drm#$tmp/drm#; s#/usr/bin/(systemd-cat|systemctl|gamescope|startplasma-wayland)#$tmp/\1#g" packaging/rustron-session >"$tmp/session"
 [ "$(grep -c "/usr/bin/" "$tmp/session")" = 2 ] || fail "the test would start real programs"
 play() { printf '%s\n' "$@" >"$tmp/plan"; : >"$tmp/log"; }
 log() { paste -sd, "$tmp/log"; }
@@ -27,14 +30,16 @@ log() { paste -sd, "$tmp/log"; }
 play crash
 if bash "$tmp/session" 2>/dev/null; then fail "a crash looks like success"; fi
 [ "$(log)" = "menu TVConsole" ] || fail "something started after a crash"
+[ "$(level)" = auto ] || fail "the graphics stay at full speed after a crash"
 play desktop desktop quit
 bash "$tmp/session" || fail "leaving the menu is not an error"
 [ "$(log)" = "menu TVConsole,plasma KDE,helpers stopped,menu TVConsole,plasma KDE,helpers stopped,menu TVConsole" ] || fail "wrong order"
 play stay
 bash "$tmp/session" & id=$!
 for _ in $(seq 50); do [ -s "$tmp/log" ] && break; sleep 0.05; done
-sleep 0.2; kill "$id"; wait "$id" || true
+sleep 0.2; boost; kill "$id"; wait "$id" || true
 [ "$(log)" = "menu TVConsole,menu stopped" ] || fail "the menu outlives its session"
+[ "$(level)" = auto ] || fail "the graphics stay at full speed after a stop"
 touch "$tmp/hold"
 play desktop
 bash "$tmp/session" & id=$!

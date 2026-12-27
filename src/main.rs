@@ -1,4 +1,5 @@
 mod app;
+mod boost;
 mod canvas;
 mod game;
 mod gpu;

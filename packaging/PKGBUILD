@@ -1,6 +1,6 @@
 # packaging/build stages a source archive beside this recipe.
 pkgname=rustron-next
-pkgver=0.1.5
+pkgver=0.1.6
 pkgrel=1
 pkgdesc='GPU-drawn, controller-first game library for a TV'
 arch=(x86_64)
@@ -23,6 +23,7 @@ package() {
   install -Dm755 packaging/rustron-session "$pkgdir/usr/bin/rustron-session"
   # Applies only to the TV account named player.
   install -Dm644 packaging/50-rustron-next.rules "$pkgdir/usr/share/polkit-1/rules.d/50-rustron-next.rules"
+  install -Dm644 packaging/70-rustron-next.rules "$pkgdir/usr/lib/udev/rules.d/70-rustron-next.rules"
   install -dm755 "$pkgdir/usr/share/rustron-next"
   cp -r profiles packaging/plasma "$pkgdir/usr/share/rustron-next/"
 }

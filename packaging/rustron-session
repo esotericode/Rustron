@@ -8,6 +8,15 @@ export XDG_SESSION_TYPE=wayland
 wish=$XDG_RUNTIME_DIR/rustron-desktop
 if [[ -x /usr/bin/startplasma-wayland ]]; then export RUSTRON_DESKTOP=$wish; fi
 child=
+# The menu holds the graphics at full speed during a game. If it crashed there,
+# hand the speed back to the driver.
+calm() {
+    for level in /sys/class/drm/card*/device/power_dpm_force_performance_level; do
+        [[ ! -w $level || $(<"$level") != high ]] || echo auto >"$level"
+    done
+}
+trap calm EXIT
+calm
 # Plasma runs as services of the user. Some outlive a logout, and all of them a
 # restart from outside. Leave the machine to the games.
 leave_desktop() {

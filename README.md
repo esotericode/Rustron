@@ -58,6 +58,8 @@ A real keyboard types as usual, and Shift + Esc closes the terminal.
 
 **Games.** Before the menu hides for a game, it gives back all its pictures and gets new ones on return. Gamescope keeps the pictures of a hidden window, and version 0.1.0 froze after two games because of that. `tests/gamescope` checks it on the TV, off screen: copy it there and run `sudo -u player -H ./gamescope /usr/bin/rustron-next test 55`.
 
+**Graphics speed.** The driver sets the speed of the chip by how busy it is. A light game, such as one for the SNES, leaves it at its lowest speed, and then a frame misses the refresh of the TV now and then. Its sound comes late too, which crackles. So with AMD graphics, `boost.rs` holds the chip at full speed while a game runs and hands it back to the driver afterwards. If the menu crashes during a game, `rustron-session` does that.
+
 **Terminal.** `alacritty_terminal` runs the shell on a thread of its own and keeps its screen. The menu draws that with the same shapes as everything else, and only when it changed. A program that opens its own window, such as an emulator started by hand, gets the machine and the pads like a game does, and the exit buttons end it. `tests/window` checks that on the TV, off screen, and needs `xterm`: `sudo -u player -H ./window /usr/bin/rustron-next 45`. If `/usr/local/bin/tv-shell` exists, the TV opens it instead of the shell of the account.
 
 **Files.** Preferences are in `~/.local/state/rustron-next/state.toml`. The first start copies favorites and preferences from TV Console, whose own file stays as it is. `library.index` next to it holds the last scan, so the games are there at once. A scan at every start corrects it. Nothing watches the folders.
@@ -66,7 +68,7 @@ A real keyboard types as usual, and Shift + Esc closes the terminal.
 
 ## On the TV
 
-Install the package and let `/etc/greetd/config.toml` start `/usr/bin/rustron-session`. The package also lets the TV account manage Wi-Fi. There is no second menu: if Rustron Next crashes, the TV shows a text login. `sudo journalctl -b -t tv-session` says why, and `sudo tv-restart` starts the menu again.
+Install the package and let `/etc/greetd/config.toml` start `/usr/bin/rustron-session`. The package also lets the TV account manage Wi-Fi and set the speed of AMD graphics. There is no second menu: if Rustron Next crashes, the TV shows a text login. `sudo journalctl -b -t tv-session` says why, and `sudo tv-restart` starts the menu again.
 
 **Desktop.** With `plasma-desktop` installed, Settings has a Desktop entry. The menu and Gamescope end, and KDE Plasma gets the whole screen as the same account. Logging out brings the menu back. Only this entry does that: `rustron-session` looks for a file that the menu leaves behind. The lock screen is off, because the account has no password to unlock it with. Messages are in `sudo journalctl -b -t tv-desktop`.
 

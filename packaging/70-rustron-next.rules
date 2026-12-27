@@ -1,0 +1,5 @@
+# Let the video group, and so the TV account, set the speed of AMD graphics.
+# Rustron Next raises it while a game runs.
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]", DRIVERS=="amdgpu", \
+    RUN+="/usr/bin/chgrp video /sys%p/device/power_dpm_force_performance_level", \
+    RUN+="/usr/bin/chmod g+w /sys%p/device/power_dpm_force_performance_level"

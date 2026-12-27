@@ -1,5 +1,5 @@
 //! A running emulator, from its start to the return to the menu.
-use crate::app::App;
+use crate::{app::App, boost::Boost};
 use anyhow::{Context, Result};
 use std::{
     fs,
@@ -23,6 +23,8 @@ pub struct Running {
     pub hidden: bool,
     since: Instant,
     exit: Exit,
+    /// Only on the TV. Elsewhere the desktop decides.
+    _boost: Option<Boost>,
 }
 impl Running {
     pub fn start(a: &mut App, name: &str, mut command: Command) -> Result<Self> {
@@ -42,19 +44,17 @@ impl Running {
             .stderr(log)
             .spawn()
             .with_context(|| format!("Cannot open {program}"))?;
-        Ok(Self::new(child, name.into(), path))
-    }
-    fn new(child: Child, name: String, log: PathBuf) -> Self {
-        Self {
+        Ok(Self {
             child,
-            name,
-            log,
+            name: name.into(),
+            log: path,
             game: None,
             covered: false,
             hidden: false,
             since: Instant::now(),
             exit: Exit::default(),
-        }
+            _boost: a.appliance.then(Boost::start).flatten(),
+        })
     }
     /// True once it is over. Tells the app what happened.
     pub fn ended(&mut self, a: &mut App) -> Result<bool> {
