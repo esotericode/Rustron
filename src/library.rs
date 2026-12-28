@@ -28,8 +28,10 @@ pub struct System {
     /// Other places for the same games, such as a folder inside another system's.
     #[serde(default)]
     pub also: Vec<PathBuf>,
-    pub emulator: String,
+    /// None if every file starts a game by itself, such as a PC port.
+    pub emulator: Option<String>,
     pub extensions: Vec<String>,
+    #[serde(default)]
     pub play_args: Vec<String>,
 }
 #[derive(Debug, Clone, PartialEq)]
@@ -382,12 +384,13 @@ impl Profiles {
         }
         let mut names = HashSet::new();
         for s in &systems {
-            ensure!(
-                ids.contains(&s.emulator),
-                "{} references unknown emulator {}",
-                s.id,
-                s.emulator
-            );
+            if let Some(emulator) = &s.emulator {
+                ensure!(
+                    ids.contains(emulator),
+                    "{} references unknown emulator {emulator}",
+                    s.id
+                );
+            }
             ensure!(
                 s.id != FAVORITES && s.id != RECENT && names.insert(&s.id),
                 "Duplicate or reserved id {}",
@@ -401,8 +404,8 @@ impl Profiles {
                 "Invalid system folder"
             );
             ensure!(
-                s.play_args.iter().filter(|s| *s == "{rom}").count() == 1,
-                "{} requires a standalone ROM argument",
+                s.play_args.iter().filter(|s| *s == "{rom}").count() == usize::from(s.emulator.is_some()),
+                "{} requires a standalone ROM argument, or none without an emulator",
                 s.id
             );
         }
@@ -555,17 +558,18 @@ impl Profiles {
         }
         Library { shelves, skipped }
     }
-    pub fn emulator_for(&self, game: &Game) -> &Emulator {
-        self.emulators
-            .iter()
-            .find(|e| e.id == self.systems[game.system].emulator)
-            .unwrap()
+    fn emulator_for(&self, game: &Game) -> Option<&Emulator> {
+        let id = self.systems[game.system].emulator.as_ref()?;
+        self.emulators.iter().find(|e| e.id == *id)
     }
     pub fn play(&self, game: &Game, player_cores: Option<&Path>) -> Result<Command> {
         ensure!(game.path.is_file(), "Game is no longer available. Refresh the library.");
         let rom = game.path.canonicalize()?;
         let spec = &self.systems[game.system];
-        let mut cmd = self.emulator_for(game).base();
+        let Some(emulator) = self.emulator_for(game) else {
+            return Ok(Command::new(rom));
+        };
+        let mut cmd = emulator.base();
         let mut args = spec.play_args.iter();
         while let Some(arg) = args.next() {
             if arg == "-L" {
@@ -574,7 +578,7 @@ impl Profiles {
                 // while the TV library stays open. Respect custom profile paths.
                 let local = player_cores
                     .filter(|_| {
-                        spec.emulator == "retroarch" && packaged.parent() == Some(Path::new("/usr/lib/libretro"))
+                        emulator.id == "retroarch" && packaged.parent() == Some(Path::new("/usr/lib/libretro"))
                     })
                     .and_then(|dir| packaged.file_name().map(|name| dir.join(name)))
                     .filter(|path| path.is_file());
@@ -712,6 +716,23 @@ mod tests {
         fs::write(another.join("Game file.nes"), []).unwrap();
         let cmd = profiles.play(&game, Some(&another)).unwrap();
         assert_eq!(cmd.get_args().nth(2).unwrap(), rom);
+        fs::remove_dir_all(tmp).unwrap();
+    }
+    #[test]
+    fn a_port_starts_by_itself() {
+        let p = load();
+        let tmp = std::env::temp_dir().join(format!("rustron-port-{}", std::process::id()));
+        fs::create_dir_all(tmp.join("ports")).unwrap();
+        let port = tmp.join("ports/Legend of Zelda, The - Ocarina of Time (Ship of Harkinian).sh");
+        fs::write(&port, []).unwrap();
+        let shelves = p.scan(&tmp, false).shelves;
+        let game = &shelves[0].titles[0];
+        assert_eq!(shelves[0].name, "PC Ports");
+        assert_eq!(game.name, "The Legend of Zelda - Ocarina of Time");
+        assert_eq!(game.tags, "Ship of Harkinian");
+        let cmd = p.play(game, Some(&tmp)).unwrap();
+        assert_eq!(cmd.get_program(), port.canonicalize().unwrap());
+        assert_eq!(cmd.get_args().count(), 0);
         fs::remove_dir_all(tmp).unwrap();
     }
     #[test]

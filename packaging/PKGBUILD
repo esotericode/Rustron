@@ -1,6 +1,6 @@
 # packaging/build stages a source archive beside this recipe.
 pkgname=rustron-next
-pkgver=0.1.7
+pkgver=0.1.8
 pkgrel=1
 pkgdesc='GPU-drawn, controller-first game library for a TV'
 arch=(x86_64)

@@ -1,0 +1,5 @@
+# Every file is a script that starts its own game, so there is no emulator.
+id = "ports"
+name = "PC Ports"
+folder = "ports"
+extensions = ["sh"]

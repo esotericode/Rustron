@@ -89,6 +89,7 @@ fn color_of(id: &str) -> u32 {
         "gamecube" => 0xb9a8ff,
         "wii" => 0x9ee4f5,
         "ps2" => 0x9dbcff,
+        "ports" => 0xffaed6,
         _ => 0x84efd1,
     }
 }

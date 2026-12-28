@@ -1,6 +1,6 @@
 [package]
 name = "rustron-next"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 rust-version = "1.92"
 description = "GPU-drawn, controller-first game library for the TV"
